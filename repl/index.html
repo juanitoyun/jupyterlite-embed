@@ -999,7 +999,22 @@ f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
 
         await pyodide.loadPackage(["micropip", "numpy"]);
 
-        await pyodide.runPythonAsync("import math, random, statistics, micropip, numpy");
+        await pyodide.runPythonAsync(`
+import math, random, statistics, micropip, numpy
+import sys
+from pathlib import Path
+
+module_path = Path('/mnt/data/aed_console_symbols.py')
+if not module_path.exists():
+    module_path = Path('aed_console_symbols.py')
+
+if module_path.exists():
+    sys.path.insert(0, str(module_path.parent))
+    import aed_console_symbols as _aed_symbols
+    globals()["_aed_symbols"] = _aed_symbols
+else:
+    globals()["_aed_symbols"] = None
+`);
       status.textContent = "";
       status.className = "status";
       clearTerminal();
@@ -1036,6 +1051,28 @@ f"{sys.version_info.major}.{sys.version_info.minor}.{sys.version_info.micro}"
     async function runLine(line) {
       if (!line.trim()) return;
       await ensureRuntime();
+
+      if (line.trim().startsWith("!pip") || line.trim().startsWith("!pip3")) {
+        const match = line.trim().match(/^!pip(?:3)?\s+(?:install|i)\s+(.+)$/i);
+        if (match) {
+          const pkg = match[1].trim();
+          appendOutput(`[pip] intento de instalar ${pkg}`);
+          try {
+            await pyodide.runPythonAsync(`
+import sys
+import micropip
+import asyncio
+await micropip.install(${JSON.stringify(pkg)})
+print(f"[pip] instalado: {${JSON.stringify(pkg)}}")
+`);
+            appendOutput(`[pip] listo: ${pkg}`);
+          } catch (e) {
+            appendOutput(`[pip] error: ${String(e)}`);
+          }
+          return;
+        }
+      }
+
       try {
         pyodide.globals.set("__duo_code", line);
         const result = await pyodide.runPythonAsync("await _duo_run_line(__duo_code)");
