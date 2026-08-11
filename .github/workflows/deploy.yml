@@ -36,6 +36,11 @@ jobs:
         run: |
           jupyter lite build --ignore-sys-prefix --contents content --output-dir _output
 
+      - name: Preserve the JupyterLite REPL
+        run: |
+          mkdir -p _output/jlrepl
+          cp -r _output/repl/. _output/jlrepl/
+
       - name: Include AcuarioProyect static app
         run: |
           mkdir -p _output/AcuarioProyect
@@ -45,6 +50,8 @@ jobs:
         run: |
           mkdir -p _output/duo
           cp -r duo/. _output/duo/
+          mkdir -p _output/duo-lite
+          cp -r duo-lite/. _output/duo-lite/
           cp duo-embed-example.html _output/duo-embed-example.html
 
       - name: Override REPL with stable Pyodide page

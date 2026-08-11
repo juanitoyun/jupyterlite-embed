@@ -371,6 +371,7 @@
         <div class="btns">
           <button class="run" id="runBtn">Ejecutar</button>
           <button id="importBtn">Importar</button>
+          <button id="copyBtn">Copiar</button>
           <button id="pasteBtn">Pegar</button>
           <button id="clearBtn">Limpiar hoja</button>
         </div>
@@ -388,11 +389,15 @@
     const status = document.getElementById("status");
     const runBtn = document.getElementById("runBtn");
     const importBtn = document.getElementById("importBtn");
+    const copyBtn = document.getElementById("copyBtn");
     const pasteBtn = document.getElementById("pasteBtn");
     const clearBtn = document.getElementById("clearBtn");
     const consoleFrame = document.getElementById("consoleFrame");
     const importInput = document.createElement("input");
     const touchSafe = window.matchMedia("(pointer: coarse)").matches || navigator.maxTouchPoints > 1 || /iPad|iPhone|iPod/.test(navigator.userAgent);
+    const consoleMode = new URLSearchParams(window.location.search).get("mode") === "jl";
+    const savedCodeKey = "duo.editor.code";
+    const jupyterLiteReplBase = "../jlrepl/index.html?toolbar=1&kernel=python&theme=JupyterLab%20Dark&execute=0";
 
     if (touchSafe) {
       document.documentElement.classList.add("touch-safe");
@@ -412,6 +417,34 @@
 Entorno interactivo para redactar y ejecutar Python en el navegador.
 Escriba, pruebe e itere sin guardar archivos.
 """`;
+
+    function getInitialCode() {
+      return localStorage.getItem(savedCodeKey) || starterCode;
+    }
+
+    function persistCode() {
+      if (!monacoEditor) return;
+      localStorage.setItem(savedCodeKey, monacoEditor.getValue());
+    }
+
+    function buildJupyterLiteReplUrl(code) {
+      const params = new URLSearchParams();
+      params.set("toolbar", "1");
+      params.set("kernel", "python");
+      params.set("theme", "JupyterLab Dark");
+      params.set("execute", "0");
+
+      String(code)
+        .split("\n")
+        .forEach((line) => params.append("code", line));
+
+      return `../jlrepl/index.html?${params.toString()}`;
+    }
+
+    function syncConsoleFromEditor() {
+      if (!consoleMode || !monacoEditor) return;
+      consoleFrame.src = buildJupyterLiteReplUrl(monacoEditor.getValue());
+    }
 
     function setupEditor() {
       return new Promise((resolve) => {
@@ -454,7 +487,7 @@ Escriba, pruebe e itere sin guardar archivos.
           });
 
           monacoEditor = window.monaco.editor.create(editorRoot, {
-            value: starterCode,
+            value: getInitialCode(),
             language: "python",
             theme: "duo-parchment",
             automaticLayout: true,
@@ -485,6 +518,10 @@ Escriba, pruebe e itere sin guardar archivos.
               alwaysConsumeMouseWheel: false,
               useShadows: true
             }
+          });
+
+          monacoEditor.onDidChangeModelContent(() => {
+            persistCode();
           });
 
           resolve();
@@ -521,6 +558,12 @@ Escriba, pruebe e itere sin guardar archivos.
       const code = monacoEditor.getValue();
       if (!code.trim()) return;
 
+      if (consoleMode) {
+        syncConsoleFromEditor();
+        status.textContent = "Código sincronizado con la consola oscura";
+        return;
+      }
+
       if (!consoleReady) {
         status.textContent = "Esperando consola...";
       }
@@ -531,22 +574,34 @@ Escriba, pruebe e itere sin guardar archivos.
       }
     }
 
-    window.addEventListener("message", (event) => {
-      const data = event.data || {};
+    if (!consoleMode) {
+      window.addEventListener("message", (event) => {
+        const data = event.data || {};
 
-      if (data.type === "duo-ready") {
-        consoleReady = true;
-        flushPendingMessages();
-        status.textContent = "Consola conectada";
-      } else if (data.type === "duo-exec-done") {
-        status.textContent = data.ok ? "Ejecucion completada" : "Error en consola";
-      } else if (data.type === "duo-reset-done") {
-        status.textContent = "Runtime reiniciado";
-      }
-    });
+        if (data.type === "duo-ready") {
+          consoleReady = true;
+          flushPendingMessages();
+          status.textContent = "Consola conectada";
+        } else if (data.type === "duo-exec-done") {
+          status.textContent = data.ok ? "Ejecucion completada" : "Error en consola";
+        } else if (data.type === "duo-reset-done") {
+          status.textContent = "Runtime reiniciado";
+        }
+      });
+    }
 
     runBtn.addEventListener("click", runCode);
     importBtn.addEventListener("click", () => importInput.click());
+    copyBtn.addEventListener("click", async () => {
+      if (!monacoEditor) return;
+
+      try {
+        await navigator.clipboard.writeText(monacoEditor.getValue());
+        status.textContent = "Código copiado";
+      } catch (error) {
+        status.textContent = "No se pudo copiar";
+      }
+    });
     importInput.addEventListener("change", async () => {
       if (!monacoEditor || !importInput.files || !importInput.files.length) return;
 
@@ -554,6 +609,8 @@ Escriba, pruebe e itere sin guardar archivos.
       const text = await file.text();
       monacoEditor.setValue(text);
       monacoEditor.focus();
+      persistCode();
+      if (consoleMode) syncConsoleFromEditor();
       status.textContent = `Importado: ${file.name}`;
       importInput.value = "";
     });
@@ -570,6 +627,8 @@ Escriba, pruebe e itere sin guardar archivos.
           forceMoveMarkers: true
         }]);
         monacoEditor.focus();
+        persistCode();
+        if (consoleMode) syncConsoleFromEditor();
         status.textContent = text ? "Pegado en el editor" : "Portapapeles vacio";
       } catch (error) {
         status.textContent = "No se pudo pegar";
@@ -579,6 +638,8 @@ Escriba, pruebe e itere sin guardar archivos.
       if (!monacoEditor) return;
       monacoEditor.setValue("");
       monacoEditor.focus();
+      persistCode();
+      if (consoleMode) syncConsoleFromEditor();
       status.textContent = "Hoja limpia";
     });
 
@@ -591,7 +652,14 @@ Escriba, pruebe e itere sin guardar archivos.
 
     status.textContent = "Cargando editor...";
     await setupEditor();
-    status.textContent = "Esperando consola...";
+    if (consoleMode) {
+      runBtn.textContent = "Sincronizar";
+      consoleFrame.src = jupyterLiteReplBase;
+      syncConsoleFromEditor();
+      status.textContent = "Consola JupyterLite oscura lista";
+    } else {
+      status.textContent = "Esperando consola...";
+    }
   </script>
 </body>
 </html>
