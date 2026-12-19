@@ -16,12 +16,6 @@ Notebooks interactivos del curso de **Algoritmos y Estructuras de Datos** basado
 - **Paquetes PyPI** - soporte para `import micropip` y `await micropip.install(...)` en el editor y en la consola, además de carga automática de paquetes cuando un `import` falla (`numpy`, `sympy`, `biopython`, etc.)
 - **[🧩 Ver ejemplo embebido](https://jr7juanito.github.io/jupyterlite-embed/duo-embed-example.html)** - Demo lista para copiar iframe
 
-### 📊 MEGRÁFICA - Notebook Personalizado
-
-- **[Vista con encabezado](https://jr7juanito.github.io/jupyterlite-embed/MEGRAFICA.html)** - Interfaz simple con título
-- **[Vista ultra simple](https://jr7juanito.github.io/jupyterlite-embed/MEGRAFICA-simple.html)** - Solo el notebook
-- **[Vista retro clásica](https://jr7juanito.github.io/jupyterlite-embed/retro/notebooks/?path=MEGRAFICA.ipynb)** - Interfaz estilo Jupyter clásico
-
 ---
 
 ## 📚 Temario del Curso
